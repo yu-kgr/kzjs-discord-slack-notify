@@ -45,39 +45,53 @@ test('Bot・Webhook の自動投稿とシステムメッセージは通知しな
 	assert.equal(isNotifiable({ type: 19, author: {} }), true);
 });
 
-test('本文はメンション・チャンネル・絵文字を読める形にし、長いものは切り詰める', () => {
+test('本文はメンション・チャンネル・絵文字を読める形にし、改行を残して3行・140字までにする', () => {
 	const channels = new Map([['10', { id: '10', name: '雑談' }]]);
 	const message = {
-		content: '<@1> さん <#10> で\n話しましょう <:kzjs:99> <@&5>',
+		content: '<@1> さん <#10> で\n\n話しましょう  <:kzjs:99> <@&5>',
 		mentions: [{ id: '1', username: 'u', global_name: 'ミナカワ' }],
 		attachments: [{}],
 	};
-	assert.equal(excerpt(message, channels), '@ミナカワ さん #雑談 で 話しましょう :kzjs: @ロール（添付 1件）');
-	assert.equal(excerpt({ content: 'あ'.repeat(150) }, channels), `${'あ'.repeat(100)}…`);
-	assert.equal(excerpt({ content: '', attachments: [{}, {}] }, channels), '（添付 2件）');
+	assert.deepEqual(excerpt(message, channels), ['@ミナカワ さん #雑談 で', '話しましょう :kzjs: @ロール（添付 1件）']);
+	assert.deepEqual(excerpt({ content: '1\n2\n3\n4' }, channels), ['1', '2', '3…']);
+	assert.deepEqual(excerpt({ content: 'あ'.repeat(150) }, channels), [`${'あ'.repeat(140)}…`]);
+	assert.deepEqual(excerpt({ content: '', attachments: [{}, {}] }, channels), ['（添付 2件）']);
 });
 
-test('Slack の本文に、投稿の場所・投稿者・要約・返信用 URL を入れる', () => {
+test('Slack の本文はチャンネルごとにまとめ、1行目にチャンネル別の件数を入れる', () => {
 	const channels = new Map([
 		['10', { id: '10', name: '雑談', type: 0 }],
 		['20', { id: '20', name: 'LTの相談', type: 11, parent_id: '10' }],
 		['30', { id: '30', name: '玄関', type: 0 }],
 	]);
+	const now = Date.parse('2026-12-28T08:00:00Z'); // 17:00 JST
+	const at = (iso) => ({ timestamp: iso });
 	const text = buildSlackText({
 		guildId: GUILD,
 		channels,
+		now,
 		items: [
-			{ channel: channels.get('20'), message: { id: '200', type: 0, content: 'a < b & c', author: { username: 'taro' } } },
-			{ channel: channels.get('30'), message: { id: '300', type: 7, author: { global_name: '花子' } } },
+			{ channel: channels.get('20'), message: { id: '200', type: 0, content: 'a < b & c\n次の行', author: { username: 'taro' }, ...at('2026-12-28T07:52:00Z') } },
+			{ channel: channels.get('20'), message: { id: '201', type: 0, content: 'test2', author: { username: 'taro' }, ...at('2026-12-28T07:55:00Z') } },
+			{ channel: channels.get('30'), message: { id: '300', type: 7, author: { global_name: '花子' }, ...at('2026-12-27T14:59:00Z') } },
 		],
 	});
 	assert.equal(
 		text,
 		[
-			'Discord に新しい投稿があります（2件）',
-			'• #雑談 › LTの相談　taroさん：a &lt; b &amp; c',
-			`　<https://discord.com/channels/${GUILD}/20/200|Discord で返信する>`,
-			`• #玄関　花子さんがサーバーに参加しました <https://discord.com/channels/${GUILD}/30/300|見る>`,
+			'Discord に新しい投稿 3件（#雑談 › LTの相談 2件・#玄関 1件）',
+			'',
+			'*#雑談 › LTの相談*',
+			'> *taro*　16:52',
+			'> a &lt; b &amp; c',
+			'> 次の行',
+			`> <https://discord.com/channels/${GUILD}/20/200|Discord で返信する>`,
+			'> *taro*　16:55',
+			'> test2',
+			`> <https://discord.com/channels/${GUILD}/20/201|Discord で返信する>`,
+			'',
+			'*#玄関*',
+			`> 花子さんがサーバーに参加しました　12/27 23:59　<https://discord.com/channels/${GUILD}/30/300|見る>`,
 		].join('\n'),
 	);
 });

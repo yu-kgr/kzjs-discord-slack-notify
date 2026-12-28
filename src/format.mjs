@@ -1,6 +1,7 @@
-import { MESSAGE_TYPES } from './discord.mjs';
+import { MESSAGE_TYPES, timeFromSnowflake } from './discord.mjs';
 
-const EXCERPT_LENGTH = 100;
+const EXCERPT_LENGTH = 140;
+const EXCERPT_LINES = 3;
 const MAX_ITEMS = 20;
 
 /**
@@ -23,24 +24,41 @@ function displayName(user) {
 }
 
 /**
- * 本文を、Discord を開かなくても読める短い文に整える。
+ * 本文を、Discord を開かなくても読める短い文に整える。改行は残し、3行・140字までにする。
  * @param {any} message
  * @param {Map<string, any>} channels
+ * @returns {string[]} 1行ずつの配列
  */
 export function excerpt(message, channels) {
 	const users = new Map((message.mentions ?? []).map((u) => [u.id, displayName(u)]));
-	let text = (message.content ?? '')
+	const text = (message.content ?? '')
 		.replace(/<@!?(\d+)>/g, (_, id) => `@${users.get(id) ?? 'ユーザー'}`)
 		.replace(/<@&\d+>/g, '@ロール')
 		.replace(/<#(\d+)>/g, (_, id) => `#${channels.get(id)?.name ?? 'チャンネル'}`)
-		.replace(/<a?:(\w+):\d+>/g, ':$1:')
-		.replace(/\s+/g, ' ')
-		.trim();
-	if ([...text].length > EXCERPT_LENGTH) text = `${[...text].slice(0, EXCERPT_LENGTH).join('')}…`;
+		.replace(/<a?:(\w+):\d+>/g, ':$1:');
+	const allLines = text
+		.split(/\r?\n/)
+		.map((line) => line.replace(/\s+/g, ' ').trim())
+		.filter(Boolean);
+
+	const lines = [];
+	let remaining = EXCERPT_LENGTH;
+	for (const line of allLines.slice(0, EXCERPT_LINES)) {
+		const chars = [...line];
+		lines.push(chars.slice(0, remaining).join(''));
+		remaining -= Math.min(chars.length, remaining);
+		if (remaining === 0) break;
+	}
+	const shown = lines.reduce((n, line) => n + [...line].length, 0);
+	const total = allLines.reduce((n, line) => n + [...line].length, 0);
+	if (shown < total) lines[lines.length - 1] += '…';
 
 	const files = (message.attachments?.length ?? 0) + (message.sticker_items?.length ?? 0);
-	if (files > 0) text = text ? `${text}（添付 ${files}件）` : `（添付 ${files}件）`;
-	return text || '（本文なし）';
+	if (files > 0) {
+		if (lines.length === 0) lines.push(`（添付 ${files}件）`);
+		else lines[lines.length - 1] += `（添付 ${files}件）`;
+	}
+	return lines.length > 0 ? lines : ['（本文なし）'];
 }
 
 /**
@@ -63,21 +81,49 @@ export function messageUrl(guildId, channelId, messageId) {
 }
 
 /**
- * Slack に送る本文を組み立てる。
- * @param {{ guildId: string, items: { channel: any, message: any }[], channels: Map<string, any> }} params
+ * 日本時間の時刻。通知した日と違う日の投稿は日付も付ける。
+ * @param {number} ms
+ * @param {number} now
  */
-export function buildSlackText({ guildId, items, channels }) {
-	const lines = [`Discord に新しい投稿があります（${items.length}件）`];
-	for (const { channel, message } of items.slice(0, MAX_ITEMS)) {
-		const where = escapeSlack(channelLabel(channel, channels));
-		const who = escapeSlack(displayName(message.author));
-		const url = messageUrl(guildId, channel.id, message.id);
-		if (message.type === MESSAGE_TYPES.MEMBER_JOIN) {
-			lines.push(`• ${where}　${who}さんがサーバーに参加しました <${url}|見る>`);
-		} else {
-			lines.push(`• ${where}　${who}さん：${escapeSlack(excerpt(message, channels))}`, `　<${url}|Discord で返信する>`);
+export function formatTime(ms, now) {
+	const jst = (t) => new Date(t + 9 * 60 * 60 * 1000);
+	const d = jst(ms);
+	const hm = `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+	return jst(now).toISOString().slice(0, 10) === d.toISOString().slice(0, 10) ? hm : `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${hm}`;
+}
+
+/**
+ * Slack に送る本文を組み立てる。チャンネルごとにまとめ、投稿は引用の形で並べる。
+ * 1行目はスマホの通知にも出るので、チャンネル別の件数を入れる。
+ * @param {{ guildId: string, items: { channel: any, message: any }[], channels: Map<string, any>, now?: number }} params
+ */
+export function buildSlackText({ guildId, items, channels, now = Date.now() }) {
+	/** @type {Map<string, { channel: any, message: any }[]>} */
+	const groups = new Map();
+	for (const item of items) {
+		const label = channelLabel(item.channel, channels);
+		groups.set(label, [...(groups.get(label) ?? []), item]);
+	}
+	const summary = [...groups].map(([label, group]) => `${label} ${group.length}件`).join('・');
+	const lines = [escapeSlack(`Discord に新しい投稿 ${items.length}件（${summary}）`)];
+
+	let shown = 0;
+	for (const [label, group] of groups) {
+		if (shown >= MAX_ITEMS) break;
+		lines.push('', `*${escapeSlack(label)}*`);
+		for (const { channel, message } of group) {
+			if (shown >= MAX_ITEMS) break;
+			shown++;
+			const who = escapeSlack(displayName(message.author));
+			const time = formatTime(message.timestamp ? Date.parse(message.timestamp) : timeFromSnowflake(message.id), now);
+			const url = messageUrl(guildId, channel.id, message.id);
+			if (message.type === MESSAGE_TYPES.MEMBER_JOIN) {
+				lines.push(`> ${who}さんがサーバーに参加しました　${time}　<${url}|見る>`);
+			} else {
+				lines.push(`> *${who}*　${time}`, ...excerpt(message, channels).map((line) => `> ${escapeSlack(line)}`), `> <${url}|Discord で返信する>`);
+			}
 		}
 	}
-	if (items.length > MAX_ITEMS) lines.push(`ほか ${items.length - MAX_ITEMS}件`);
+	if (items.length > shown) lines.push('', `ほか ${items.length - shown}件は Discord で確認してください`);
 	return lines.join('\n');
 }

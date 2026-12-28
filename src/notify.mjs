@@ -50,7 +50,7 @@ console.log(`新しい投稿: ${items.length}件${unreadable ? `（読めなか�
 if (emptyButNew.length) console.log(`::warning::履歴を読めない可能性があるチャンネルがあります（ID: ${emptyButNew.join(', ')}）。最後の投稿が削除された場合もありますが、続くときは Bot のロールに「メッセージ履歴を読む」を許可してください`);
 if (items.length === 0) process.exit(0);
 
-const text = buildSlackText({ guildId: DISCORD_GUILD_ID, items, channels });
+const text = buildSlackText({ guildId: DISCORD_GUILD_ID, items, channels, now: range.end });
 if (dryRun) {
 	console.log(CI ? '（dry-run：CI では本文を表示しません）' : `（dry-run）\n${text}`);
 	process.exit(0);
