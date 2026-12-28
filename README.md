@@ -36,21 +36,27 @@ Discord に新しい投稿があります（2件）
 ### 2. Discord の Bot
 
 1. https://discord.com/developers/applications で「New Application」を選び、アプリを作ります（例：Kanazawa.js Slack通知）。
-2. 「Bot」の画面で次のように設定します。
+2. 「Installation」の画面で「Install Link」を None にします（そのままだと Public Bot をオフにできません）。
+3. 「Bot」の画面で次のように設定します。
    - 「Public Bot」をオフにする（ほかの人がサーバーに追加できないようにする）。
    - 「Message Content Intent」をオンにする（オフのままだと本文を読めず、「（本文なし）」と通知されます）。
    - 「Reset Token」でトークンを発行し、Secret `DISCORD_BOT_TOKEN` に登録する。
-3. 「General Information」の Application ID を使って、次の URL を開き、Kanazawa.js サーバーに追加します。権限は「チャンネルを見る」と「メッセージ履歴を読む」だけです。
+4. 「General Information」の Application ID を使って、次の URL を開き、Kanazawa.js サーバーに追加します。権限は「チャンネルを見る」と「メッセージ履歴を読む」だけです。
 
    ```
    https://discord.com/oauth2/authorize?client_id=<Application ID>&scope=bot&permissions=66560
    ```
 
-4. 非公開のカテゴリ（Contributor）は、カテゴリの権限に Bot のロールを追加し、「チャンネルを見る」と「メッセージ履歴を読む」を許可します。
+5. 非公開のカテゴリ（Contributor）は、カテゴリの権限に Bot のロールを追加し、「チャンネルを見る」と「メッセージ履歴を読む」を許可します。@everyone で拒否されているので、緑のチェック（許可）にする必要があります。カテゴリと同期していないチャンネルは、同期するか、同じ許可を付けます。
 
 ### 3. 動作確認
 
 Actions の「Notify」→「Run workflow」で手動実行し、ログに「新しい投稿: n件」と出ることを確認します。
+
+- `lookback_minutes`：前回の実行に関係なく、指定した分数だけさかのぼって確認します。すでに通知した投稿も、もう一度通知します。
+- `dry_run`：Slack に送りません。
+
+ログに「履歴を読めない可能性があるチャンネル」と出たときは、そのチャンネル（ID）で Bot のロールに「メッセージ履歴を読む」が許可されているか確認してください。この権限がないと、Discord はエラーにせず空の結果を返します。最後の投稿が削除された場合にも出ることがあります。
 
 手元で通知の文面を確かめるときは、Slack に送らずに表示だけします。
 
