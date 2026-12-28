@@ -118,3 +118,22 @@ test('サーバーのチャンネル一覧を読めないときは、0件で終�
 	const client = createDiscordClient('token', async () => new Response('', { status: 403 }));
 	await assert.rejects(client.listChannels('1'), /Bot がサーバーに追加されているか/);
 });
+
+test('指定した名前の Webhook の投稿だけは転送し、Discord の書式を Slack に合わせて長めに載せる', () => {
+	const relay = ['Kanazawa.js 自動通知'];
+	const report = { id: '400', type: 0, webhook_id: '9', author: { bot: true, username: 'Kanazawa.js 自動通知' }, timestamp: '2026-12-29T00:00:00Z' };
+	assert.equal(isNotifiable(report, relay), true);
+	assert.equal(isNotifiable({ ...report, author: { bot: true, username: 'GitHub' } }, relay), false);
+	assert.equal(isNotifiable(report), false);
+
+	const channels = new Map([['40', { id: '40', name: '通知', type: 0 }]]);
+	const content = ['📊 申込状況', '', '**Kanazawa.js #39**（1月23日(土)・あと25日）', '👥 参加 12人', '<https://kanazawajs.connpass.com/event/416660/>'].join('\n');
+	const text = buildSlackText({ guildId: GUILD, channels, now: Date.parse('2026-12-29T00:00:00Z'), relayNames: relay, items: [{ channel: channels.get('40'), message: { ...report, content } }] });
+	assert.deepEqual(text.split('\n').slice(3), [
+		`> *Kanazawa.js 自動通知*　9:00（<https://discord.com/channels/${GUILD}/40/400|URL>）`,
+		'> 📊 申込状況',
+		'> *Kanazawa.js #39*（1月23日(土)・あと25日）',
+		'> 👥 参加 12人',
+		'> https://kanazawajs.connpass.com/event/416660/',
+	]);
+});

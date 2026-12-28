@@ -3,6 +3,7 @@ import { buildSlackText, isNotifiable } from './format.mjs';
 import { fetchRunTimes, notifyWindow } from './window.mjs';
 
 const { DISCORD_BOT_TOKEN, DISCORD_GUILD_ID, SLACK_WEBHOOK_URL, GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID, CI } = process.env;
+const relayNames = (process.env.RELAY_WEBHOOK_NAMES ?? '').split(',').map((name) => name.trim()).filter(Boolean);
 const dryRun = process.env.DRY_RUN === '1' || !SLACK_WEBHOOK_URL;
 
 if (!DISCORD_BOT_TOKEN || !DISCORD_GUILD_ID) {
@@ -40,7 +41,7 @@ for (const channel of candidates) {
 	// 最後の投稿は期間内なのに1件も返らないのは、「メッセージ履歴を読む」が許可されていないとき（Discord はエラーにしない）か、その投稿が削除されたとき
 	if (messages.length === 0) emptyButNew.push(channel.id);
 	for (const message of messages) {
-		if (BigInt(message.id) < before && isNotifiable(message)) items.push({ channel, message });
+		if (BigInt(message.id) < before && isNotifiable(message, relayNames)) items.push({ channel, message });
 	}
 }
 items.sort((a, b) => (BigInt(a.message.id) < BigInt(b.message.id) ? -1 : 1));
@@ -50,7 +51,7 @@ console.log(`新しい投稿: ${items.length}件${unreadable ? `（読めなか�
 if (emptyButNew.length) console.log(`::warning::履歴を読めない可能性があるチャンネルがあります（ID: ${emptyButNew.join(', ')}）。最後の投稿が削除された場合もありますが、続くときは Bot のロールに「メッセージ履歴を読む」を許可してください`);
 if (items.length === 0) process.exit(0);
 
-const text = buildSlackText({ guildId: DISCORD_GUILD_ID, items, channels, now: range.end });
+const text = buildSlackText({ guildId: DISCORD_GUILD_ID, items, channels, now: range.end, relayNames });
 if (dryRun) {
 	console.log(CI ? '（dry-run：CI では本文を表示しません）' : `（dry-run）\n${text}`);
 	process.exit(0);

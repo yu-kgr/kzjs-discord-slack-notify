@@ -42,6 +42,8 @@ jobs:
       - run: node src/notify.mjs
         env:
           DISCORD_GUILD_ID: '769485511826997258'
+          # #通知 に投稿されるサイトの自動処理（申込状況・リマインド・失敗の知らせ）は転送する
+          RELAY_WEBHOOK_NAMES: 'Kanazawa.js 自動通知'
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           GITHUB_TOKEN: ${{ github.token }}

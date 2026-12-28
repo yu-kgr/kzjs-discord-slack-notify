@@ -2,13 +2,28 @@ import { MESSAGE_TYPES, timeFromSnowflake } from './discord.mjs';
 
 const EXCERPT_LENGTH = 140;
 const EXCERPT_LINES = 3;
+// 転送する自動投稿（申込状況・リマインドなど）は、要約せずに読めるよう長めに載せる
+const RELAY_LENGTH = 800;
+const RELAY_LINES = 15;
 const MAX_ITEMS = 20;
 
 /**
- * Slack への通知に含める投稿かを判定する。Bot・Webhook による自動投稿と、システムメッセージは除く。
+ * 転送する Webhook の投稿か（名前で判定する）。
  * @param {any} message
+ * @param {string[]} relayNames
  */
-export function isNotifiable(message) {
+export function isRelayed(message, relayNames) {
+	return Boolean(message.webhook_id) && relayNames.includes(message.author?.username);
+}
+
+/**
+ * Slack への通知に含める投稿かを判定する。Bot・Webhook による自動投稿と、システムメッセージは除く。
+ * ただし relayNames に挙げた名前の Webhook の投稿は通知する。
+ * @param {any} message
+ * @param {string[]} [relayNames]
+ */
+export function isNotifiable(message, relayNames = []) {
+	if (isRelayed(message, relayNames)) return message.type === MESSAGE_TYPES.DEFAULT;
 	if (message.author?.bot || message.webhook_id) return false;
 	return [MESSAGE_TYPES.DEFAULT, MESSAGE_TYPES.REPLY, MESSAGE_TYPES.MEMBER_JOIN].includes(message.type);
 }
@@ -27,23 +42,27 @@ function displayName(user) {
  * 本文を、Discord を開かなくても読める短い文に整える。改行は残し、3行・140字までにする。
  * @param {any} message
  * @param {Map<string, any>} channels
+ * @param {{ lines?: number, length?: number }} [limits]
  * @returns {string[]} 1行ずつの配列
  */
-export function excerpt(message, channels) {
+export function excerpt(message, channels, { lines: maxLines = EXCERPT_LINES, length = EXCERPT_LENGTH } = {}) {
 	const users = new Map((message.mentions ?? []).map((u) => [u.id, displayName(u)]));
 	const text = (message.content ?? '')
 		.replace(/<@!?(\d+)>/g, (_, id) => `@${users.get(id) ?? 'ユーザー'}`)
 		.replace(/<@&\d+>/g, '@ロール')
 		.replace(/<#(\d+)>/g, (_, id) => `#${channels.get(id)?.name ?? 'チャンネル'}`)
-		.replace(/<a?:(\w+):\d+>/g, ':$1:');
+		.replace(/<a?:(\w+):\d+>/g, ':$1:')
+		// Discord の書式を Slack に合わせる（太字、プレビューを止める <URL>）
+		.replace(/\*\*(.+?)\*\*/g, '*$1*')
+		.replace(/<(https?:\/\/[^>\s]+)>/g, '$1');
 	const allLines = text
 		.split(/\r?\n/)
 		.map((line) => line.replace(/\s+/g, ' ').trim())
 		.filter(Boolean);
 
 	const lines = [];
-	let remaining = EXCERPT_LENGTH;
-	for (const line of allLines.slice(0, EXCERPT_LINES)) {
+	let remaining = length;
+	for (const line of allLines.slice(0, maxLines)) {
 		const chars = [...line];
 		lines.push(chars.slice(0, remaining).join(''));
 		remaining -= Math.min(chars.length, remaining);
@@ -95,9 +114,9 @@ export function formatTime(ms, now) {
 /**
  * Slack に送る本文を組み立てる。チャンネルごとにまとめ、投稿は引用の形で並べる。時刻のあとの「URL」から Discord の投稿を開ける。
  * 1行目はスマホの通知にも出るので、チャンネル別の件数を入れる。
- * @param {{ guildId: string, items: { channel: any, message: any }[], channels: Map<string, any>, now?: number }} params
+ * @param {{ guildId: string, items: { channel: any, message: any }[], channels: Map<string, any>, now?: number, relayNames?: string[] }} params
  */
-export function buildSlackText({ guildId, items, channels, now = Date.now() }) {
+export function buildSlackText({ guildId, items, channels, now = Date.now(), relayNames = [] }) {
 	/** @type {Map<string, { channel: any, message: any }[]>} */
 	const groups = new Map();
 	for (const item of items) {
@@ -120,7 +139,8 @@ export function buildSlackText({ guildId, items, channels, now = Date.now() }) {
 			if (message.type === MESSAGE_TYPES.MEMBER_JOIN) {
 				lines.push(`> ${who}さんがサーバーに参加しました　${time}（<${url}|URL>）`);
 			} else {
-				lines.push(`> *${who}*　${time}（<${url}|URL>）`, ...excerpt(message, channels).map((line) => `> ${escapeSlack(line)}`));
+				const limits = isRelayed(message, relayNames) ? { lines: RELAY_LINES, length: RELAY_LENGTH } : undefined;
+				lines.push(`> *${who}*　${time}（<${url}|URL>）`, ...excerpt(message, channels, limits).map((line) => `> ${escapeSlack(line)}`));
 			}
 		}
 	}
