@@ -10,12 +10,13 @@ if (!DISCORD_BOT_TOKEN || !DISCORD_GUILD_ID) {
 	process.exit(1);
 }
 
-// GitHub Actions では実行履歴から期間を決める。手元では LOOKBACK_MINUTES 分さかのぼる
-const range = GITHUB_RUN_ID
+// GitHub Actions では実行履歴から期間を決める。手元と、手動実行で分数を指定したときは LOOKBACK_MINUTES 分さかのぼる
+const lookbackMinutes = Number(process.env.LOOKBACK_MINUTES) || 0;
+const range = GITHUB_RUN_ID && !lookbackMinutes
 	? notifyWindow(await fetchRunTimes({ token: GITHUB_TOKEN, repository: GITHUB_REPOSITORY, runId: GITHUB_RUN_ID }))
 	: (() => {
 			const end = Date.now();
-			return { start: end - Number(process.env.LOOKBACK_MINUTES ?? 60) * 60 * 1000, end, truncated: false };
+			return { start: end - (lookbackMinutes || 60) * 60 * 1000, end, truncated: false };
 		})();
 const after = snowflakeFromTime(range.start) - 1n;
 const before = snowflakeFromTime(range.end);
@@ -27,7 +28,9 @@ const channels = new Map(allChannels.map((c) => [c.id, c]));
 
 const items = [];
 let unreadable = 0;
-for (const channel of allChannels.filter((c) => mayHaveNewMessages(c, after))) {
+const candidates = allChannels.filter((c) => mayHaveNewMessages(c, after));
+console.log(`チャンネル: ${allChannels.length}件（新しい投稿がありそうなもの: ${candidates.length}件）`);
+for (const channel of candidates) {
 	const messages = await discord.listMessagesAfter(channel.id, after);
 	if (messages === null) {
 		unreadable++;

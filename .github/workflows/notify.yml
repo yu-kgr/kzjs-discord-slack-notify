@@ -8,6 +8,10 @@ on:
     # 1日1回、定期実行が止まらないようにする（keepalive ジョブ）
     - cron: '5 0 * * *'
   workflow_dispatch:
+    inputs:
+      lookback_minutes:
+        description: '動作確認用：前回の実行に関係なく、何分前までさかのぼるか（空なら通常どおり）'
+        required: false
 
 permissions:
   contents: read
@@ -37,6 +41,7 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           GITHUB_TOKEN: ${{ github.token }}
+          LOOKBACK_MINUTES: ${{ inputs.lookback_minutes }}
 
   # 公開リポジトリでは、60日間更新がないと定期実行が止まる。ワークフローを有効化し直して、止まるまでの期間を延ばす
   keepalive:

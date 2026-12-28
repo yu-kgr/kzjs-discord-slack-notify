@@ -59,7 +59,9 @@ export function createDiscordClient(token, fetchImpl = fetch) {
 		/** @param {string} guildId */
 		async listChannels(guildId) {
 			const [channels, threads] = await Promise.all([get(`/guilds/${guildId}/channels`), get(`/guilds/${guildId}/threads/active`)]);
-			return [...(channels ?? []), ...(threads?.threads ?? [])];
+			// サーバーのチャンネル一覧を読めないのは、Bot がサーバーにいないか権限が足りないとき。0件として扱わず失敗にする
+			if (channels === null) throw new Error('サーバーのチャンネル一覧を読めません。Bot がサーバーに追加されているか確認してください');
+			return [...channels, ...(threads?.threads ?? [])];
 		},
 		/**
 		 * after より後の投稿を古い順に返す。チャンネルを読めないときは null。

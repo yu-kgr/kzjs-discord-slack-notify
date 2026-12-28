@@ -101,3 +101,8 @@ test('投稿の取得は100件ごとにたどり、古い順に返す。読め�
 	assert.equal(calls.length, 2);
 	assert.equal(await client.listMessagesAfter('403', 0n), null);
 });
+
+test('サーバーのチャンネル一覧を読めないときは、0件で終わらせず失敗にする', async () => {
+	const client = createDiscordClient('token', async () => new Response('', { status: 403 }));
+	await assert.rejects(client.listChannels('1'), /Bot がサーバーに追加されているか/);
+});
