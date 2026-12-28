@@ -1,0 +1,10 @@
+{
+	"name": "kzjs-discord-slack-notify",
+	"private": true,
+	"type": "module",
+	"description": "Kanazawa.js の Discord に新しい投稿があったら Slack に知らせる",
+	"scripts": {
+		"notify": "node src/notify.mjs",
+		"test": "node --test \"test/*.test.mjs\""
+	}
+}

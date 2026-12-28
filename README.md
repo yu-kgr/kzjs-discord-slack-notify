@@ -1,0 +1,69 @@
+# kzjs-discord-slack-notify
+
+Kanazawa.js の Discord サーバーに新しい投稿があったら、Slack に知らせます。GitHub Actions で10分ごとに確認します。
+
+## 通知の内容
+
+新しい投稿があった回だけ、Slack にまとめて1件投稿します。
+
+```
+Discord に新しい投稿があります（2件）
+• #雑談　taroさん：来月の LT、テーマ迷ってます…
+　Discord で返信する（リンク）
+• #玄関　花子さんがサーバーに参加しました 見る（リンク）
+```
+
+- 対象は、Bot が読めるすべてのチャンネルとスレッドです。
+- Bot や Webhook による自動投稿（イベントの告知・リマインド、GitHub の通知）は除きます。
+- 本文は先頭100字までです。一度に通知するのは20件までで、それより多いときは件数だけを書きます。
+- 投稿から通知までは10〜20分ほどかかります。GitHub Actions の定期実行は、指定した時刻より遅れることがあるためです。
+
+## しくみ
+
+- 前回成功した実行の開始時刻から、今回の実行の開始時刻までの投稿を通知します。前回の時刻は GitHub Actions の実行履歴から取るので、どこまで通知したかを保存する必要はありません。
+- 実行が失敗したときは、次に成功した実行がその分もまとめて通知します。さかのぼるのは最大3日です。
+- このリポジトリは公開しているため、実行ログには件数だけを出し、投稿の内容や名前は出しません。
+
+## 設定
+
+### 1. Slack の Incoming Webhook
+
+1. 通知先の Slack ワークスペースに、プライベートチャンネルを作ります。
+2. https://api.slack.com/apps で「Create New App」→「From scratch」を選び、アプリを作ります。
+3. 「Incoming Webhooks」をオンにし、「Add New Webhook to Workspace」で 1. のチャンネルを選びます。
+4. 表示された Webhook URL を、このリポジトリの Secret `SLACK_WEBHOOK_URL` に登録します。
+
+### 2. Discord の Bot
+
+1. https://discord.com/developers/applications で「New Application」を選び、アプリを作ります（例：Kanazawa.js Slack通知）。
+2. 「Bot」の画面で次のように設定します。
+   - 「Public Bot」をオフにする（ほかの人がサーバーに追加できないようにする）。
+   - 「Message Content Intent」をオンにする（オフのままだと本文を読めず、「（本文なし）」と通知されます）。
+   - 「Reset Token」でトークンを発行し、Secret `DISCORD_BOT_TOKEN` に登録する。
+3. 「General Information」の Application ID を使って、次の URL を開き、Kanazawa.js サーバーに追加します。権限は「チャンネルを見る」と「メッセージ履歴を読む」だけです。
+
+   ```
+   https://discord.com/oauth2/authorize?client_id=<Application ID>&scope=bot&permissions=66560
+   ```
+
+4. 非公開のカテゴリ（Contributor）は、カテゴリの権限に Bot のロールを追加し、「チャンネルを見る」と「メッセージ履歴を読む」を許可します。
+
+### 3. 動作確認
+
+Actions の「Notify」→「Run workflow」で手動実行し、ログに「新しい投稿: n件」と出ることを確認します。
+
+手元で通知の文面を確かめるときは、Slack に送らずに表示だけします。
+
+```sh
+DISCORD_BOT_TOKEN=... DISCORD_GUILD_ID=769485511826997258 LOOKBACK_MINUTES=1440 npm run notify
+```
+
+## 定期実行が止まらないようにする
+
+公開リポジトリでは、60日間更新がないと定期実行が止まります。1日1回 `keepalive` ジョブでワークフローを有効化し直して、止まらないようにしています。それでも止まったときは、Actions の画面から有効にし直してください。
+
+## テスト
+
+```sh
+npm test
+```

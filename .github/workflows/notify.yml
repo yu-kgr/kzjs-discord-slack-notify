@@ -1,0 +1,51 @@
+name: Notify
+
+# Kanazawa.js の Discord に新しい投稿があれば、Slack に知らせる。
+# このリポジトリは公開のため、実行ログに投稿の内容や名前を出さない（スクリプト側で件数だけを出す）。
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+    # 1日1回、定期実行が止まらないようにする（keepalive ジョブ）
+    - cron: '5 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 期間の計算は前回成功した実行を基準にするため、同時に動かさない
+concurrency:
+  group: notify
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node src/notify.mjs
+        env:
+          DISCORD_GUILD_ID: '769485511826997258'
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # 公開リポジトリでは、60日間更新がないと定期実行が止まる。ワークフローを有効化し直して、止まるまでの期間を延ばす
+  keepalive:
+    if: github.event.schedule == '5 0 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/notify.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
