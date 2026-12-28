@@ -28,7 +28,7 @@ const channels = new Map(allChannels.map((c) => [c.id, c]));
 
 const items = [];
 let unreadable = 0;
-let emptyButNew = 0;
+const emptyButNew = [];
 const candidates = allChannels.filter((c) => mayHaveNewMessages(c, after));
 console.log(`チャンネル: ${allChannels.length}件（新しい投稿がありそうなもの: ${candidates.length}件）`);
 for (const channel of candidates) {
@@ -38,7 +38,7 @@ for (const channel of candidates) {
 		continue;
 	}
 	// 最後の投稿は期間内なのに1件も返らないのは、「メッセージ履歴を読む」が許可されていないとき（Discord はエラーにしない）
-	if (messages.length === 0) emptyButNew++;
+	if (messages.length === 0) emptyButNew.push(channel.id);
 	for (const message of messages) {
 		if (BigInt(message.id) < before && isNotifiable(message)) items.push({ channel, message });
 	}
@@ -47,7 +47,7 @@ items.sort((a, b) => (BigInt(a.message.id) < BigInt(b.message.id) ? -1 : 1));
 
 // 公開リポジトリの実行ログは誰でも読めるため、投稿の内容や名前はログに出さない
 console.log(`新しい投稿: ${items.length}件${unreadable ? `（読めなかったチャンネル: ${unreadable}件）` : ''}`);
-if (emptyButNew) console.log(`::warning::履歴を読めない可能性があるチャンネルが ${emptyButNew}件あります。Bot のロールに「メッセージ履歴を読む」を許可してください`);
+if (emptyButNew.length) console.log(`::warning::履歴を読めない可能性があるチャンネルがあります（ID: ${emptyButNew.join(', ')}）。Bot のロールに「メッセージ履歴を読む」を許可してください`);
 if (items.length === 0) process.exit(0);
 
 const text = buildSlackText({ guildId: DISCORD_GUILD_ID, items, channels });
