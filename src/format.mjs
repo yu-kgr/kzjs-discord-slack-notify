@@ -93,7 +93,7 @@ export function formatTime(ms, now) {
 }
 
 /**
- * Slack に送る本文を組み立てる。チャンネルごとにまとめ、投稿は引用の形で並べる。
+ * Slack に送る本文を組み立てる。チャンネルごとにまとめ、投稿は引用の形で並べる。時刻のあとの「URL」から Discord の投稿を開ける。
  * 1行目はスマホの通知にも出るので、チャンネル別の件数を入れる。
  * @param {{ guildId: string, items: { channel: any, message: any }[], channels: Map<string, any>, now?: number }} params
  */
@@ -118,9 +118,9 @@ export function buildSlackText({ guildId, items, channels, now = Date.now() }) {
 			const time = formatTime(message.timestamp ? Date.parse(message.timestamp) : timeFromSnowflake(message.id), now);
 			const url = messageUrl(guildId, channel.id, message.id);
 			if (message.type === MESSAGE_TYPES.MEMBER_JOIN) {
-				lines.push(`> ${who}さんがサーバーに参加しました　${time}　<${url}|見る>`);
+				lines.push(`> ${who}さんがサーバーに参加しました　${time}（<${url}|URL>）`);
 			} else {
-				lines.push(`> *${who}*　${time}`, ...excerpt(message, channels).map((line) => `> ${escapeSlack(line)}`), `> <${url}|Discord で返信する>`);
+				lines.push(`> *${who}*　${time}（<${url}|URL>）`, ...excerpt(message, channels).map((line) => `> ${escapeSlack(line)}`));
 			}
 		}
 	}
